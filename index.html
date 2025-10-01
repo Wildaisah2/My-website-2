@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>KALRO Katumani Desk Line Helper</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background-color: #ffffff; color: #004d00; }
+    header { text-align: center; background-color: #008000; color: white; padding: 20px; border-radius: 8px; }
+    form, .card { margin-bottom: 20px; padding: 15px; border: 1px solid #ccc; border-radius: 8px; background: #f9f9f9; }
+    .card { background: #e8f5e9; }
+    .status { font-size: 0.9em; font-weight: bold; color: darkgreen; }
+    .timestamp { font-size: 0.8em; color: gray; }
+    button { background-color: #008000; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; }
+    button:hover { background-color: #006400; }
+    select.status-dropdown { margin-top: 8px; padding: 5px; border-radius: 4px; }
+    #loginForm { max-width: 400px; margin: 20px auto; padding: 20px; border: 1px solid #ccc; border-radius: 8px; background-color: #f0fff0; }
+    #loginForm input { width: 100%; padding: 8px; margin: 8px 0; box-sizing: border-box; border-radius: 4px; border: 1px solid #ccc; }
+    #loginStatus { color: red; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <header>
+    <h2>KALRO Katumani Internal Desk Line Helper</h2>
+    <p>Staff can share challenges here. Managers must log in to view and update them.</p>
+  </header>
+
+  <!-- Challenge submission form (no login required) -->
+  <form id="challengeForm">
+    <input type="text" id="title" placeholder="Challenge Title" required><br><br>
+    <textarea id="details" placeholder="Describe the challenge..." required></textarea><br><br>
+    <input type="text" id="phone" placeholder="Phone Number" required><br><br>
+    <input type="text" id="location" placeholder="Your Location" required><br><br>
+    <select id="category">
+      <option value="General">General</option>
+      <option value="Field Work">Field Work</option>
+      <option value="Equipment">Equipment</option>
+      <option value="ICT">ICT</option>
+    </select><br><br>
+    <button type="submit">Submit Challenge</button>
+  </form>
+
+  <!-- Manager login form -->
+  <div id="loginForm">
+    <h3>Manager Login</h3>
+    <input type="email" id="email" placeholder="Manager Email" required>
+    <input type="password" id="password" placeholder="Password" required>
+    <button id="loginBtn">Login</button>
+    <button id="logoutBtn" style="display:none; background-color: #a00;">Logout</button>
+    <p id="loginStatus"></p>
+  </div>
+
+  <!-- Challenge list (only visible to managers) -->
+  <h3 id="challengesTitle" style="display:none;">Submitted Challenges (Managers Only)</h3>
+  <div id="challenges"></div>
+
+  <!-- Firebase SDK v8 -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+  <script>
+    // 🔐 Firebase config (from your project)
+    const firebaseConfig = {
+      apiKey: "AIzaSyAQPYFVoKXUOdjls9JUliqyrszcLe_ZGzQ",
+      authDomain: "kalro-deskline.firebaseapp.com",
+      databaseURL: "https://kalro-deskline-default-rtdb.firebaseio.com",
+      projectId: "kalro-deskline",
+      storageBucket: "kalro-deskline.appspot.com",
+      messagingSenderId: "1081575786701",
+      appId: "1:1081575786701:web:4e8ae96b931aaf63324184",
+      measurementId: "G-7CQF8SEBV7"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.database();
+
+    const form = document.getElementById('challengeForm');
+    const challengesDiv = document.getElementById('challenges');
+    const loginBtn = document.getElementById('loginBtn');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const emailInput = document.getElementById('email');
+    const passwordInput = document.getElementById('password');
+    const loginStatus = document.getElementById('loginStatus');
+    const challengesTitle = document.getElementById('challengesTitle');
+
+    // 📩 Submit challenge (no login required)
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const title = document.getElementById('title').value;
+      const details = document.getElementById('details').value;
+      const phone = document.getElementById('phone').value;
+      const location = document.getElementById('location').value;
+      const category = document.getElementById('category').value;
+      const timestamp = new Date().toLocaleString();
+
+      db.ref('challenges').push({
+        title, details, phone, location, category,
+        status: "Open",
+        timestamp
+      });
+
+      form.reset();
+      alert("Challenge submitted successfully.");
+    });
+
+    // 🟢 Login
+    loginBtn.addEventListener('click', () => {
+      const email = emailInput.value;
+      const password = passwordInput.value;
+      auth.signInWithEmailAndPassword(email, password)
+        .then(() => {
+          loginStatus.textContent = "";
+        })
+        .catch(err => {
+          loginStatus.textContent = err.message;
+        });
+    });
+
+    // 🔴 Logout
+    logoutBtn.addEventListener('click', () => {
+      auth.signOut();
+    });
+
+    // 👤 Auth state change
+    auth.onAuthStateChanged(user => {
+      if (user) {
+        // Logged in
+        challengesTitle.style.display = "block";
+        logoutBtn.style.display = "inline-block";
+        loginBtn.style.display = "none";
+
+        // Load challenges
+        challengesDiv.innerHTML = "";
+        db.ref('challenges').on('child_added', snapshot => {
+          const c = snapshot.val();
+          const div = document.createElement('div');
+          div.classList.add('card');
+          div.innerHTML = `
+            <strong>${c.title}</strong><br>
+            ${c.details}<br>
+            <em>Category: ${c.category}</em><br>
+            📞 ${c.phone} &nbsp; 📍 ${c.location}<br>
+            <span class="status">Status: ${c.status}</span><br>
+            <span class="timestamp">🕒 ${c.timestamp}</span><br>
+            <label>Update Status:</label>
+            <select class="status-dropdown" onchange="updateStatus('${snapshot.key}', this.value)">
+              <option value="Open" ${c.status === 'Open' ? 'selected' : ''}>Open</option>
+              <option value="In Progress" ${c.status === 'In Progress' ? 'selected' : ''}>In Progress</option>
+              <option value="Completed" ${c.status === 'Completed' ? 'selected' : ''}>Completed</option>
+            </select>
+          `;
+          challengesDiv.prepend(div);
+        });
+
+      } else {
+        // Logged out
+        logoutBtn.style.display = "none";
+        loginBtn.style.display = "inline-block";
+        challengesDiv.innerHTML = "";
+        challengesTitle.style.display = "none";
+      }
+    });
+
+    // 🔄 Update status
+    function updateStatus(id, newStatus) {
+      db.ref('challenges/' + id).update({ status: newStatus });
+    }
+
+    // Expose for global use
+    window.updateStatus = updateStatus;
+  </script>
+</body>
+</html>
